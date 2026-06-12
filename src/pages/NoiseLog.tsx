@@ -8,7 +8,10 @@ import {
   RotateCcw,
   Volume2,
   FileText,
+  LayoutGrid,
+  List,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
@@ -21,19 +24,24 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { RecordTimelineItem } from '@/components/record/RecordTimelineItem';
+import { MonthCalendar } from '@/components/calendar/MonthCalendar';
 import type { NoiseType } from '@/types';
+
+type ViewMode = 'list' | 'calendar';
 
 /**
  * NoiseLog 噪音日志页面
  * 支持筛选、搜索、分组展示所有噪音记录
  */
 const NoiseLog: React.FC = () => {
+  const navigate = useNavigate();
   const records = useRecordsStore((s) => s.records);
   const filters = useRecordsStore((s) => s.filters);
   const setFilters = useRecordsStore((s) => s.setFilters);
   const resetFilters = useRecordsStore((s) => s.resetFilters);
   const openNewForm = useRecordsStore((s) => s.openNewForm);
 
+  const [viewMode, setViewMode] = React.useState<ViewMode>('calendar');
   const [showNoiseTypeDropdown, setShowNoiseTypeDropdown] = React.useState(false);
   const dropdownRef = React.useRef<HTMLDivElement>(null);
 
@@ -123,6 +131,23 @@ const NoiseLog: React.FC = () => {
     };
   };
 
+  const handleRecordClick = (recordId: string) => {
+    navigate(`/log/${recordId}`);
+  };
+
+  const handleJumpToDay = (date: string) => {
+    setViewMode('list');
+    setFilters({
+      dateRange: { start: date, end: date },
+    });
+    setTimeout(() => {
+      const element = document.getElementById(`date-${date}`);
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }, 100);
+  };
+
   return (
     <div className="space-y-6">
       <div className="animate-fade-in-up" style={{ opacity: 0 }}>
@@ -136,9 +161,39 @@ const NoiseLog: React.FC = () => {
               {hasActiveFilters && ' (已筛选)'}
             </p>
           </div>
-          <Button icon={<FileText className="w-4 h-4" />} onClick={openNewForm}>
-            新增记录
-          </Button>
+          <div className="flex items-center gap-2">
+            <div className="flex items-center rounded-lg border border-slate-200 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode('calendar')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium transition-all duration-150',
+                  viewMode === 'calendar'
+                    ? 'bg-primary text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50',
+                )}
+              >
+                <LayoutGrid className="w-4 h-4" />
+                月历
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('list')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-sm font-medium transition-all duration-150',
+                  viewMode === 'list'
+                    ? 'bg-primary text-white shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50',
+                )}
+              >
+                <List className="w-4 h-4" />
+                列表
+              </button>
+            </div>
+            <Button icon={<FileText className="w-4 h-4" />} onClick={openNewForm}>
+              新增记录
+            </Button>
+          </div>
         </div>
 
         <Card>
@@ -383,103 +438,112 @@ const NoiseLog: React.FC = () => {
         </Card>
       </div>
 
-      <div className="space-y-8">
-        {sortedDates.length > 0 ? (
-          sortedDates.map((dateStr, dateIndex) => {
-            const { weekday, dateDisplay, totalCount, totalMinutes, isToday } =
-              formatDateHeader(dateStr);
-            const dayRecords = groupedRecords[dateStr];
+      {viewMode === 'calendar' ? (
+        <MonthCalendar
+          records={filteredRecords}
+          onRecordClick={handleRecordClick}
+          onJumpToDay={handleJumpToDay}
+        />
+      ) : (
+        <div className="space-y-8">
+          {sortedDates.length > 0 ? (
+            sortedDates.map((dateStr, dateIndex) => {
+              const { weekday, dateDisplay, totalCount, totalMinutes, isToday } =
+                formatDateHeader(dateStr);
+              const dayRecords = groupedRecords[dateStr];
 
-            return (
-              <div
-                key={dateStr}
-                className="animate-fade-in-up"
-                style={{ opacity: 0, animationDelay: `${dateIndex * 80}ms` }}
-              >
-                <div className="flex items-end justify-between mb-4 px-1">
-                  <div className="flex items-baseline gap-3">
-                    <h2
-                      className={cn(
-                        'font-serif font-bold text-2xl tracking-tight',
-                        isToday ? 'text-primary' : 'text-slate-900',
-                      )}
-                    >
-                      {weekday}
-                    </h2>
-                    <span
-                      className={cn(
-                        'text-sm font-medium',
-                        isToday ? 'text-primary/70' : 'text-slate-500',
-                      )}
-                    >
-                      {dateDisplay}
-                      {isToday && (
-                        <span className="ml-2 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-medium">
-                          今天
-                        </span>
-                      )}
-                    </span>
+              return (
+                <div
+                  key={dateStr}
+                  id={`date-${dateStr}`}
+                  className="animate-fade-in-up scroll-mt-4"
+                  style={{ opacity: 0, animationDelay: `${dateIndex * 80}ms` }}
+                >
+                  <div className="flex items-end justify-between mb-4 px-1">
+                    <div className="flex items-baseline gap-3">
+                      <h2
+                        className={cn(
+                          'font-serif font-bold text-2xl tracking-tight',
+                          isToday ? 'text-primary' : 'text-slate-900',
+                        )}
+                      >
+                        {weekday}
+                      </h2>
+                      <span
+                        className={cn(
+                          'text-sm font-medium',
+                          isToday ? 'text-primary/70' : 'text-slate-500',
+                        )}
+                      >
+                        {dateDisplay}
+                        {isToday && (
+                          <span className="ml-2 px-2 py-0.5 rounded-full bg-primary/10 text-primary text-xs font-medium">
+                            今天
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-4 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1">
+                        <Volume2 className="w-3 h-3" />
+                        {totalCount} 次
+                      </span>
+                      <span>{getDurationText(totalMinutes)}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-4 text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1">
-                      <Volume2 className="w-3 h-3" />
-                      {totalCount} 次
-                    </span>
-                    <span>{getDurationText(totalMinutes)}</span>
-                  </div>
-                </div>
 
-                <div className="space-y-3">
-                  {dayRecords.map((record, index) => (
-                    <RecordTimelineItem
-                      key={record.id}
-                      record={record}
-                      showConnector={index < dayRecords.length - 1}
-                    />
-                  ))}
+                  <div className="space-y-3">
+                    {dayRecords.map((record, index) => (
+                      <RecordTimelineItem
+                        key={record.id}
+                        record={record}
+                        showConnector={index < dayRecords.length - 1}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
-            );
-          })
-        ) : (
-          <div
-            className={cn(
-              'animate-fade-in-up',
-              'rounded-2xl border-2 border-dashed border-slate-200',
-              'py-16 px-8 text-center',
-              'bg-white/50',
-            )}
-            style={{ opacity: 0 }}
-          >
-            <div className="mx-auto w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mb-5">
-              <div className="relative">
-                <Volume2 className="w-8 h-8 text-slate-400" />
-                <div className="absolute -top-1 -right-1">
-                  <FileText className="w-5 h-5 text-slate-300" />
-                </div>
-              </div>
-            </div>
-            <h3 className="text-lg font-semibold text-slate-700 mb-2">
-              {hasActiveFilters ? '没有找到匹配的记录' : '还没有记录'}
-            </h3>
-            <p className="text-sm text-slate-500 max-w-sm mx-auto mb-5">
-              {hasActiveFilters
-                ? '尝试调整筛选条件，或重置所有筛选器查看全部记录'
-                : '点击右上角"新增记录"按钮，开始记录你的第一次噪音事件'}
-            </p>
-            <div className="flex items-center justify-center gap-3">
-              {hasActiveFilters && (
-                <Button variant="secondary" onClick={resetFilters}>
-                  重置筛选
-                </Button>
+              );
+            })
+          ) : (
+            <div
+              className={cn(
+                'animate-fade-in-up',
+                'rounded-2xl border-2 border-dashed border-slate-200',
+                'py-16 px-8 text-center',
+                'bg-white/50',
               )}
-              <Button onClick={openNewForm} icon={<Volume2 className="w-4 h-4" />}>
-                新增记录
-              </Button>
+              style={{ opacity: 0 }}
+            >
+              <div className="mx-auto w-20 h-20 rounded-full bg-slate-100 flex items-center justify-center mb-5">
+                <div className="relative">
+                  <Volume2 className="w-8 h-8 text-slate-400" />
+                  <div className="absolute -top-1 -right-1">
+                    <FileText className="w-5 h-5 text-slate-300" />
+                  </div>
+                </div>
+              </div>
+              <h3 className="text-lg font-semibold text-slate-700 mb-2">
+                {hasActiveFilters ? '没有找到匹配的记录' : '还没有记录'}
+              </h3>
+              <p className="text-sm text-slate-500 max-w-sm mx-auto mb-5">
+                {hasActiveFilters
+                  ? '尝试调整筛选条件，或重置所有筛选器查看全部记录'
+                  : '点击右上角"新增记录"按钮，开始记录你的第一次噪音事件'}
+              </p>
+              <div className="flex items-center justify-center gap-3">
+                {hasActiveFilters && (
+                  <Button variant="secondary" onClick={resetFilters}>
+                    重置筛选
+                  </Button>
+                )}
+                <Button onClick={openNewForm} icon={<Volume2 className="w-4 h-4" />}>
+                  新增记录
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

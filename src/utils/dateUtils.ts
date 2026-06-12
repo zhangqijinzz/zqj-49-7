@@ -7,14 +7,19 @@ import {
   format,
   parse,
   addDays,
+  addMonths,
+  subMonths,
   startOfWeek,
   endOfWeek,
   startOfMonth,
   endOfMonth,
   eachDayOfInterval,
   isWithinInterval,
+  isSameMonth,
+  isSameDay,
   parseISO,
   differenceInMinutes,
+  getDay,
 } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 import type { NoiseRecord } from '@/types';
@@ -242,4 +247,142 @@ export const getDatesInRange = (startDate: string, endDate: string): string[] =>
   const end = parse(endDate, DATE_FORMAT, new Date());
   const days = eachDayOfInterval({ start, end });
   return days.map((day) => formatDate(day));
+};
+
+/**
+ * 获取指定月份的所有日期（包含填充前后月份的日期，用于日历网格显示）
+ *
+ * @param year 年份
+ * @param month 月份（0-11）
+ * @returns 日期对象数组，共42天（6行×7列）
+ */
+export const getCalendarDays = (year: number, month: number): Date[] => {
+  const monthStart = new Date(year, month, 1);
+  const monthEnd = endOfMonth(monthStart);
+  const calendarStart = startOfWeek(monthStart, { weekStartsOn: 1 });
+  const calendarEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
+  return eachDayOfInterval({ start: calendarStart, end: calendarEnd });
+};
+
+/**
+ * 判断某天是否在指定月份内
+ *
+ * @param date 待判断日期
+ * @param year 目标年份
+ * @param month 目标月份（0-11）
+ * @returns 是否在指定月份内
+ */
+export const isInMonth = (date: Date, year: number, month: number): boolean => {
+  return isSameMonth(date, new Date(year, month, 1));
+};
+
+/**
+ * 判断是否为今天
+ *
+ * @param date 待判断日期
+ * @returns 是否为今天
+ */
+export const isToday = (date: Date): boolean => {
+  return isSameDay(date, new Date());
+};
+
+/**
+ * 月份加一
+ *
+ * @param date 基准日期
+ * @returns 加一个月后的日期
+ */
+export const nextMonth = (date: Date): Date => {
+  return addMonths(date, 1);
+};
+
+/**
+ * 月份减一
+ *
+ * @param date 基准日期
+ * @returns 减一个月后的日期
+ */
+export const prevMonth = (date: Date): Date => {
+  return subMonths(date, 1);
+};
+
+/**
+ * 格式化月份标题（如：2024年1月）
+ *
+ * @param date 日期
+ * @returns 中文格式的年月标题
+ */
+export const formatMonthTitle = (date: Date): string => {
+  return format(date, 'yyyy年M月', { locale: zhCN });
+};
+
+/**
+ * 获取星期标题数组（中文，周一至周日）
+ *
+ * @returns 星期标题数组
+ */
+export const getWeekdayNames = (): string[] => {
+  return ['一', '二', '三', '四', '五', '六', '日'];
+};
+
+/**
+ * 判断某条记录是否包含夜间噪音
+ * 夜间定义：22:00 - 次日06:00
+ *
+ * @param record 噪音记录
+ * @returns 是否包含夜间噪音
+ */
+export const hasNightNoise = (record: NoiseRecord): boolean => {
+  return isNightTime(record.startTime) || isNightTime(record.endTime);
+};
+
+/**
+ * 判断某天的记录中是否存在夜间噪音
+ *
+ * @param records 某天的记录数组
+ * @returns 是否存在夜间噪音
+ */
+export const hasNightNoiseInDay = (records: NoiseRecord[]): boolean => {
+  return records.some(hasNightNoise);
+};
+
+/**
+ * 计算某月内各天的噪音密度等级（用于色块深浅）
+ *
+ * @param records 当月所有记录
+ * @returns Map<日期字符串, 密度等级 0-4>
+ */
+export const calculateDensityLevels = (
+  records: NoiseRecord[]
+): Map<string, number> => {
+  const countsByDate = new Map<string, number>();
+
+  for (const record of records) {
+    const current = countsByDate.get(record.date) ?? 0;
+    countsByDate.set(record.date, current + 1);
+  }
+
+  const counts = Array.from(countsByDate.values());
+  if (counts.length === 0) {
+    return new Map();
+  }
+
+  const maxCount = Math.max(...counts);
+
+  const result = new Map<string, number>();
+  for (const [date, count] of countsByDate.entries()) {
+    let level = 0;
+    if (maxCount === 1) {
+      level = count > 0 ? 1 : 0;
+    } else {
+      const ratio = (count - 1) / (maxCount - 1);
+      if (ratio <= 0.25) level = 1;
+      else if (ratio <= 0.5) level = 2;
+      else if (ratio <= 0.75) level = 3;
+      else level = 4;
+    }
+    result.set(date, level);
+  }
+
+  return result;
 };
